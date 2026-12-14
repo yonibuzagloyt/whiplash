@@ -1,7 +1,11 @@
 package com.example.myapplication;
 
+import android.app.AlarmManager;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -9,6 +13,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
+import androidx.annotation.RequiresPermission;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.annotation.NonNull;
 import com.google.android.gms.tasks.OnFailureListener;
@@ -50,6 +55,9 @@ public class MainActivity extends AppCompatActivity {
     public Random random = new Random();
     public int RequestCode;
     int NOTIF_ID;
+    private PendingIntent alarmPi;
+    AlarmManager am;
+    Intent toReceiver;
     // שלב 1: יוצרת את ערוץ ההתראות. קוראים לה פעם אחת, בפתיחת האפליקציה
     private void createNotificationChannel() {
         // ערוצים קיימים רק מאנדרואיד 8. במכשיר ישן יותר אין מה ליצור
@@ -67,6 +75,41 @@ public class MainActivity extends AppCompatActivity {
             nm.createNotificationChannel(channel);   // יצירה חוזרת אינה מזיקה
         }
     }
+    /** קובעת אזעקה מדויקת, ומטפלת בהרשאה שנדרשת מ-API 31 */
+    private boolean scheduleExact(long at, Card c) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && !am.canScheduleExactAlarms()) {
+            Toast.makeText(this, "צריך לאשר אזעקות מדויקות בהגדרות", Toast.LENGTH_SHORT).show();
+            openExactAlarmSettings();
+            return false;
+        }
+        try {
+            // AllowWhileIdle — כדי שהאזעקה תצלצל גם כשהמכשיר במצב חיסכון (Doze)
+            toReceiver.putExtra("key", c.getKey());
+            toReceiver.putExtra("name", c.getName());
+            toReceiver.putExtra("job", c.getJob());
+            toReceiver.putExtra("phone", c.getPhone());
+            toReceiver.putExtra("website", c.getSite());
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarmPi);
+            return true;
+        } catch (SecurityException e) {
+            // אם ההרשאה נשללה בין הבדיקה לקריאה — לא מפילים את האפליקציה
+            Toast.makeText(this, "אין הרשאה לאזעקה מדויקת", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+    }
+
+    /** פותח את מסך ההגדרות שבו המשתמש מאשר אזעקות מדויקות */
+    private void openExactAlarmSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM));
+            } catch (Exception e) {
+                // יש מכשירים שאין בהם את המסך הזה
+//                tvState.setText("המסך הזה לא קיים במכשיר — אשרו ידנית בהגדרות האפליקציה");
+            }
+        }
+    }
     private void askNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {   // API 33
 
@@ -82,6 +125,13 @@ public class MainActivity extends AppCompatActivity {
             }
         }
     }
+//    @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
+//    public void onReceive(Context context, NotificationManagerCompat nm, NotificationCompat.Builder builder ) {
+//        Log.d("AlarmReceiver", "האזעקה צלצלה — מפעיל את השירות");
+//        Intent svc = new Intent(context, MainActivity.class);
+//        ContextCompat.startForegroundService(context, svc);
+//        nm.notify(NOTIF_ID, builder.build());
+//    }
     // שלב 3: שולחת התראה על כרטיס שנשמר זה עתה בענן
     private void notifyCardSaved(Card c) {
         RequestCode = random.nextInt(100);
@@ -126,13 +176,23 @@ public class MainActivity extends AppCompatActivity {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
                 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                 == PackageManager.PERMISSION_GRANTED) {
-
-            nm.notify(NOTIF_ID, builder.build());
+            // א. אזעקה חד-פעמית מדויקת — בעוד 10 שניות
+//            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+//                if (am.canScheduleExactAlarms()) {
+//                    am.setExact(AlarmManager.RTC_WAKEUP, at, pi);
+//                    onReceive(getBaseContext(),nm, builder);
+//                }
+//            }
         }
     }
     @Override
     protected void onCreate(Bundle savedInstanceState)
     {
+        am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        // ה-PendingIntent נשמר בשדה כדי שנוכל לבטל אותו בדיוק
+        toReceiver = new Intent(this, AlarmReceiver.class);
+        alarmPi = PendingIntent.getBroadcast(this, 100, toReceiver,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         editName = findViewById(R.id.etName);
@@ -270,7 +330,11 @@ public class MainActivity extends AppCompatActivity {
                             Toast.makeText(MainActivity.this, getString(R.string.success_firebase), Toast.LENGTH_SHORT).show();
                             clearForm();
                             notifyCardSaved(card);
-                            openCard(card);
+                            long at = System.currentTimeMillis() + 10 * 1000;
+                            if (scheduleExact(at, card))
+                            {
+                                Toast.makeText(MainActivity.this, "hi", Toast.LENGTH_LONG).show();
+                            }
                         }
                     })
                     .addOnFailureListener(new OnFailureListener() {
