@@ -1,4 +1,6 @@
 package com.example.myapplication;
+import static android.content.Intent.getIntent;
+
 import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -26,14 +28,22 @@ import java.util.Random;
 public class TimerService extends Service {
 
     public  static final String CHANNEL_ID  = "timer_channel";
-    public  static final String ACTION_STOP = "com.ort.tivon.ch15.STOP";
+    public  static final String ACTION_STOP = "com.example.myapplication.STOP";
     private static final String TAG         = "TimerService";
 
     private volatile boolean running = false;
-    private volatile int     seconds = 0;
     public Random random = new Random();
     public int RequestCode;
     int NOTIF_ID = random.nextInt(100);
+    public static final String KEY_NAME = "name";
+    public static final String KEY_JOB = "job";
+    public static final String KEY_PHONE = "phone";
+    public static final String KEY_WEBSITE = "website";
+    public String name;
+    public String job;
+    public String phone;
+    public String website;
+    private NotificationManagerCompat nm;
     @Override
     public IBinder onBind(Intent intent) {
         return null;                                   // שירות started בלבד
@@ -42,7 +52,9 @@ public class TimerService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+
         Log.d(TAG, "onCreate");
+        nm = NotificationManagerCompat.from(this);
         createChannel();
     }
 
@@ -63,15 +75,19 @@ public class TimerService extends Service {
         }
 
         running = true;
-        seconds = 0;
 
+        assert intent != null;
+        name  = intent.getStringExtra(KEY_NAME);
+        job = intent.getStringExtra(KEY_JOB);
+        phone = intent.getStringExtra(KEY_PHONE);
+        website = intent.getStringExtra(KEY_WEBSITE);
+        Card c = new Card(name, job, phone, website);
         // חייבים לקרוא לזה תוך 5 שניות מ-startForegroundService
-        startForeground(NOTIF_ID, buildNotification(format(0)));
+        startForeground(NOTIF_ID, buildNotification(c).build());
 
         new Thread(new Runnable() {
             @Override
             public void run() {
-                NotificationManager nm = getSystemService(NotificationManager.class);
 
                 while (running) {
                     try {
@@ -79,9 +95,21 @@ public class TimerService extends Service {
                     } catch (InterruptedException e) {
                         return;
                     }
-                    seconds = seconds + 1;
+
                     // מעדכנים את אותה התראה — אותו NOTIF_ID
-                    nm.notify(NOTIF_ID, buildNotification(format(seconds)));
+                    assert intent != null;
+                    name  = intent.getStringExtra(KEY_NAME);
+                    job = intent.getStringExtra(KEY_JOB);
+                    phone = intent.getStringExtra(KEY_PHONE);
+                    website = intent.getStringExtra(KEY_WEBSITE);
+                    Card c = new Card(name, job, phone, website);
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                            || ContextCompat.checkSelfPermission(getBaseContext(), Manifest.permission.POST_NOTIFICATIONS)
+                            == PackageManager.PERMISSION_GRANTED) {
+
+                        nm.notify(NOTIF_ID, buildNotification(c).build());
+                    }
+
                 }
             }
         }).start();
@@ -94,13 +122,14 @@ public class TimerService extends Service {
         super.onDestroy();
         running = false;                               // מסמן לתהליכון לעצור
         stopForeground(true);                          // מסיר את ההתראה
-        Log.d(TAG, "onDestroy — נעצר על " + format(seconds));
+//        Log.d(TAG, "onDestroy — נעצר על " + format(seconds));
     }
 
     /** בונה את ההתראה עם הזמן הנוכחי ועם כפתור עצירה */
-    private Notification buildNotification(String time) {
+    private NotificationCompat.Builder buildNotification(Card c) {
         int RequestCode = random.nextInt(100);
         NOTIF_ID = random.nextInt(100);
+        Intent intent = new Intent(this, CardActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
 
         // ② PendingIntent — הרשאה למערכת להפעיל את ה-Intent הזה בשמנו
@@ -112,8 +141,7 @@ public class TimerService extends Service {
                 RequestCode,                          // requestCode — מבדיל בין PendingIntent-ים
                 intent,                     // ה-Intent שיופעל
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        NotificationCompat.Builder builder =
-                new NotificationCompat.Builder(this, CHANNEL_ID)
+        return new NotificationCompat.Builder(this, CHANNEL_ID)
                         .setSmallIcon(android.R.drawable.ic_dialog_email)   // חובה!
                         .setContentTitle(getString(R.string.success_firebase))
                         .setContentText(c.getName() +" "+ getString(R.string.card_s))
@@ -123,18 +151,6 @@ public class TimerService extends Service {
                         .setPriority(NotificationCompat.PRIORITY_DEFAULT)   // לתאימות לפני API 26
                         .setContentIntent(pi)
                         .setAutoCancel(true);      // ההתראה נעלמת אחרי הלחיצה
-
-        // בלי הרשאה ההתראה לא תוצג, ובלי שום שגיאה. לכן בודקים ומודיעים בעצמנו
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "אין הרשאה להצגת התראות", Toast.LENGTH_LONG).show();
-            return;
-        }
-        NotificationManagerCompat nm = NotificationManagerCompat.from(this);
-    }
-
-    private String format(int total) {
-        return String.format(Locale.US, "%02d:%02d", total / 60, total % 60);
     }
 
     private void createChannel() {
@@ -149,7 +165,6 @@ public class TimerService extends Service {
 
             channel.setDescription("התראות של אפליקציית ההדגמה");
 
-            NotificationManager nm = getSystemService(NotificationManager.class);
             nm.createNotificationChannel(channel);   // יצירה חוזרת אינה מזיקה
         }
     }

@@ -191,7 +191,8 @@ public class MainActivity extends AppCompatActivity {
         am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
         // ה-PendingIntent נשמר בשדה כדי שנוכל לבטל אותו בדיוק
         toReceiver = new Intent(this, AlarmReceiver.class);
-        alarmPi = PendingIntent.getBroadcast(this, 100, toReceiver,
+        RequestCode = random.nextInt(100);
+        alarmPi = PendingIntent.getBroadcast(this, RequestCode, toReceiver,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
