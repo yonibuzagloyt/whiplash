@@ -55,10 +55,10 @@ public class CardsListActivity extends AppCompatActivity {
         adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, cards);
         lvCards.setAdapter(adapter);
 
-        if (!FirebaseConfig.isConfigured()) {
-            tvCount.setText(R.string.firebaseconfig_java);
-            return;
-        }
+//        if (!FirebaseConfig.isConfigured()) {
+//            tvCount.setText(R.string.firebaseconfig_java);
+//            return;
+//        }
         ref = CardsDb.cards(this);
 
         // ===== קריאה (Read) =====

@@ -60,97 +60,45 @@ public class TimerService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        Log.d(TAG, "onStartCommand  startId=" + startId
-                + "  thread=" + Thread.currentThread().getName());
+        if (intent == null) { stopSelf(); return START_NOT_STICKY; }
 
-        // בקשת עצירה שהגיעה מכפתור ההתראה
-        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
+        String key = intent.getStringExtra("key");
+        Card c = new Card(
+                intent.getStringExtra(KEY_NAME),
+                intent.getStringExtra(KEY_JOB),
+                intent.getStringExtra(KEY_PHONE),
+                intent.getStringExtra(KEY_WEBSITE));
+        c.setKey(key);
 
-        // כבר רץ? לא פותחים תהליכון שני
-        if (running) {
-            return START_STICKY;
-        }
+        int notifId = key != null ? key.hashCode() : startId;
 
-        running = true;
+        // required within 5 seconds of startForegroundService
+        startForeground(notifId, buildNotification(c, notifId).build());
 
-        assert intent != null;
-        name  = intent.getStringExtra(KEY_NAME);
-        job = intent.getStringExtra(KEY_JOB);
-        phone = intent.getStringExtra(KEY_PHONE);
-        website = intent.getStringExtra(KEY_WEBSITE);
-        Card c = new Card(name, job, phone, website);
-        // חייבים לקרוא לזה תוך 5 שניות מ-startForegroundService
-        startForeground(NOTIF_ID, buildNotification(c).build());
-
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-
-                while (running) {
-                    try {
-                        Thread.sleep(1000);
-                    } catch (InterruptedException e) {
-                        return;
-                    }
-
-                    // מעדכנים את אותה התראה — אותו NOTIF_ID
-                    assert intent != null;
-                    name  = intent.getStringExtra(KEY_NAME);
-                    job = intent.getStringExtra(KEY_JOB);
-                    phone = intent.getStringExtra(KEY_PHONE);
-                    website = intent.getStringExtra(KEY_WEBSITE);
-                    Card c = new Card(name, job, phone, website);
-                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-                            || ContextCompat.checkSelfPermission(getBaseContext(), Manifest.permission.POST_NOTIFICATIONS)
-                            == PackageManager.PERMISSION_GRANTED) {
-
-                        nm.notify(NOTIF_ID, buildNotification(c).build());
-                    }
-
-                }
-            }
-        }).start();
-
-        return START_STICKY;
+        // keep the notification, release the service
+        stopForeground(Service.STOP_FOREGROUND_DETACH);
+        stopSelf(startId);
+        return START_NOT_STICKY;
     }
 
-    @Override
-    public void onDestroy() {
-        super.onDestroy();
-        running = false;                               // מסמן לתהליכון לעצור
-        stopForeground(true);                          // מסיר את ההתראה
-//        Log.d(TAG, "onDestroy — נעצר על " + format(seconds));
-    }
-
-    /** בונה את ההתראה עם הזמן הנוכחי ועם כפתור עצירה */
-    private NotificationCompat.Builder buildNotification(Card c) {
-        int RequestCode = random.nextInt(100);
-        NOTIF_ID = random.nextInt(100);
+    private NotificationCompat.Builder buildNotification(Card c, int notifId) {
         Intent intent = new Intent(this, CardActivity.class);
+        intent.putExtra("key", c.getKey());
+        intent.putExtra("name", c.getName());
+        intent.putExtra("job", c.getJob());
+        intent.putExtra("phone", c.getPhone());
+        intent.putExtra("website", c.getSite());
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
 
-        // ② PendingIntent — הרשאה למערכת להפעיל את ה-Intent הזה בשמנו
-
-        PendingIntent pi = PendingIntent.getActivity(
-
-                this,                       // הקשר
-
-                RequestCode,                          // requestCode — מבדיל בין PendingIntent-ים
-                intent,                     // ה-Intent שיופעל
+        PendingIntent pi = PendingIntent.getActivity(this, notifId, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
         return new NotificationCompat.Builder(this, CHANNEL_ID)
-                        .setSmallIcon(android.R.drawable.ic_dialog_email)   // חובה!
-                        .setContentTitle(getString(R.string.success_firebase))
-                        .setContentText(c.getName() +" "+ getString(R.string.card_s))
-                        .setStyle(new NotificationCompat.BigTextStyle()
-                                .bigText("זו התראה מלאה. לחיצה עליה מפעילה PendingIntent "
-                                        + "שפותח את DetailsActivity ומעביר אליו נתונים."))
-                        .setPriority(NotificationCompat.PRIORITY_DEFAULT)   // לתאימות לפני API 26
-                        .setContentIntent(pi)
-                        .setAutoCancel(true);      // ההתראה נעלמת אחרי הלחיצה
+                .setSmallIcon(android.R.drawable.ic_dialog_email)
+                .setContentTitle(getString(R.string.success_firebase))
+                .setContentText(c.getName() + " " + getString(R.string.card_s))
+                .setContentIntent(pi)
+                .setAutoCancel(true);
     }
 
     private void createChannel() {

@@ -34,10 +34,11 @@ public class AlarmReceiver extends BroadcastReceiver {
         phone = intent.getStringExtra(KEY_PHONE);
         website = intent.getStringExtra(KEY_WEBSITE);
         Intent svc = new Intent(context, TimerService.class);
-        svc.putExtra("name", name);
-        intent.putExtra("job", job);
-        intent.putExtra("phone", phone);
-        intent.putExtra("website", website);
+        svc.putExtra("key", intent.getStringExtra("key"));
+        svc.putExtra("name", intent.getStringExtra("name"));
+        svc.putExtra("job", intent.getStringExtra("job"));
+        svc.putExtra("phone", intent.getStringExtra("phone"));
+        svc.putExtra("website", intent.getStringExtra("website"));
         try {
             ContextCompat.startForegroundService(context, svc);
         } catch (Exception e) {

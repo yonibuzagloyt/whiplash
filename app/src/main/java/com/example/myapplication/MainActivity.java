@@ -77,23 +77,26 @@ public class MainActivity extends AppCompatActivity {
     }
     /** קובעת אזעקה מדויקת, ומטפלת בהרשאה שנדרשת מ-API 31 */
     private boolean scheduleExact(long at, Card c) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                && !am.canScheduleExactAlarms()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
             Toast.makeText(this, "צריך לאשר אזעקות מדויקות בהגדרות", Toast.LENGTH_SHORT).show();
             openExactAlarmSettings();
             return false;
         }
         try {
-            // AllowWhileIdle — כדי שהאזעקה תצלצל גם כשהמכשיר במצב חיסכון (Doze)
+            Intent toReceiver = new Intent(this, AlarmReceiver.class);
             toReceiver.putExtra("key", c.getKey());
             toReceiver.putExtra("name", c.getName());
             toReceiver.putExtra("job", c.getJob());
             toReceiver.putExtra("phone", c.getPhone());
             toReceiver.putExtra("website", c.getSite());
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarmPi);
+
+            PendingIntent pi = PendingIntent.getBroadcast(
+                    this, c.getKey().hashCode(), toReceiver,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
             return true;
         } catch (SecurityException e) {
-            // אם ההרשאה נשללה בין הבדיקה לקריאה — לא מפילים את האפליקציה
             Toast.makeText(this, "אין הרשאה לאזעקה מדויקת", Toast.LENGTH_SHORT).show();
             return false;
         }
@@ -314,10 +317,10 @@ public class MainActivity extends AppCompatActivity {
             Toast.makeText(this, R.string.must_fill_name, Toast.LENGTH_SHORT).show();
             return;
         }
-        if (!FirebaseConfig.isConfigured()) {
-            Toast.makeText(this, getString(R.string.firebaseconfig_java), Toast.LENGTH_LONG).show();
-            return;
-        }
+//        if (!FirebaseConfig.isConfigured()) {
+//            Toast.makeText(this, getString(R.string.firebaseconfig_java), Toast.LENGTH_LONG).show();
+//            return;
+//        }
 
         final Card card = new Card(name, job, phone, site);
         DatabaseReference ref = CardsDb.cards(this);
@@ -334,7 +337,7 @@ public class MainActivity extends AppCompatActivity {
                             long at = System.currentTimeMillis() + 10 * 1000;
                             if (scheduleExact(at, card))
                             {
-                                Toast.makeText(MainActivity.this, "hi", Toast.LENGTH_LONG).show();
+                                openCard(card);
                             }
                         }
                     })

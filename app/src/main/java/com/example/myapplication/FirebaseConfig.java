@@ -12,11 +12,6 @@ public class FirebaseConfig {
     public static final String DATABASE_URL = "https://jkdjdgjglkklkljldgjlkdgjlk-default-rtdb.europe-west1.firebasedatabase.app/";
     // ↑↑↑ בלי רווחים, ובתוך המרכאות ↑↑↑
 
-    // האם מילאו את שלושת הערכים?
-    public static boolean isConfigured() {
-        return !API_KEY.isEmpty() && !APPLICATION_ID.isEmpty() && !DATABASE_URL.isEmpty();
-    }
-
     // מחבר את האפליקציה ל-Firebase. מספיק פעם אחת: בפעם השנייה יוצאים מיד
     public static void ensureInitialized(Context context) {
         if (!FirebaseApp.getApps(context).isEmpty()) {
